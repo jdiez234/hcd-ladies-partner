@@ -25,7 +25,7 @@
       "name": "Spielerinnen-Patronat",
       "preis": "CHF 500",
       "preisZusatz": "pro Saison, exkl. MwSt.",
-      "text": "Logo beim Porträt «Ihrer» Spielerin, im Season Guide, Meet & Greet",
+      "text": "Logo beim Porträt «Ihrer» Spielerin, im Season Guide, Meet & Greet. Mit Logopräsenz auf dem Videowürfel: CHF 1'000",
       "aktiv": true,
       "link": "https://www.hcd.ch/de/spielerinnen-patronat"
     },
@@ -241,7 +241,7 @@
       "start": "privat"
     },
     {
-      "id": "herren",
+      "id": "friend",
       "name": "Mailing Bring a Friend",
       "start": "privat"
     },
@@ -261,7 +261,8 @@
       "start": "privat"
     }
   ],
-  "hinweis": "Testversion des HSG-Projektteams · kein offizieller Auftritt des HC Davos"
+  "hinweis": "Testversion des HSG-Projektteams · kein offizieller Auftritt des HC Davos",
+  "noindex": true
 }
 </script>
 
@@ -381,7 +382,7 @@ textarea{min-height:92px;resize:vertical}
 .speichern p{flex:1 1 260px;margin:0;font-size:13px;color:var(--grau)}
 .speichern .btn{width:auto;margin:0;padding:12px 18px}
 
-@media print{header,.qrkopf,footer,.hinweis,.qrk a{display:none}body{background:#fff}.bogen{grid-template-columns:repeat(3,1fr)}}
+@media print{header,.qrkopf,footer,.hinweis,.qrk a{display:none}body{background:#fff}.bogen{grid-template-columns:repeat(4,1fr);gap:8px}.qrk{padding:8px}}
 </style>
 </head>
 <body>
@@ -455,7 +456,7 @@ textarea{min-height:92px;resize:vertical}
 <div class="wrap">
   <div class="schritt">
     <h2><span>1</span>Einsatzort wählen</h2>
-    <label>Ort, an dem der QR-Code hängt oder gedruckt ist
+    <label>Ort, an dem der QR-Code eingesetzt wird
       <select id="testOrt"></select>
     </label>
   </div>
@@ -483,7 +484,7 @@ textarea{min-height:92px;resize:vertical}
 <header><div class="in">
   <div class="eyebrow">Für das Team</div>
   <h1>Einstellungen</h1>
-  <p>Kontakt, Pakete, Gönnerstufen, Links und QR-Einsatzorte</p>
+  <p>Kontakt, Logo und Texte, Angebote, Links und QR-Einsatzorte</p>
   <div class="teamnav"><a href="#">Vorschau ansehen</a><a href="#qr">QR-Codes</a><a href="#test">Testlauf</a><a href="#einstellungen" class="aktiv">Einstellungen</a></div>
 </div></header>
 <div class="wrap">
@@ -508,7 +509,8 @@ const QUELLTEXT = document.documentElement.outerHTML;     // Seite im Ladezustan
 const CONFIG_BLOCK = /(<script id="config" type="application\/json">)[\s\S]*?(<\/script>)/;
 const CONFIG = JSON.parse($('#config').textContent);
 const params = new URLSearchParams(location.search);
-const TESTLAUF = params.has('test');
+const TESTLAUF = params.get('test') === '1';
+['pakete', 'goenner', 'links', 'quellen'].forEach(k => CONFIG[k] = CONFIG[k] || []);
 const ONLINE = location.protocol.startsWith('http');
 const enc = encodeURIComponent;
 let aktTab = null, geaendert = false;
@@ -520,14 +522,14 @@ function el(tag, attrs = {}, ...kinder) {
   return e;
 }
 const quelle = () => CONFIG.quellen.find(q => q.id === params.get('q'));
-const mailOk = () => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(CONFIG.kontaktEmail || '');
+const mailOk = () => /^[^\s@,;?#&%]+@[^\s@,;?#&%]+\.[^\s@,;?#&%]+$/.test(CONFIG.kontaktEmail || '');
 const sichtbar = liste => (liste || []).filter(x => x.aktiv !== false && x.name);
 
 /* ---------- Öffentliche Seite ---------- */
 
 // Eine Anfrage ist eine vorbereitete E-Mail an das bestehende Postfach. Der Einsatzort des QR-Codes steht im Betreff.
 function mail(betreff, firma, q = quelle()) {
-  const b = betreff + (q ? ` [${q.name}]` : '');
+  const b = betreff + (q && q.name ? ` [${q.name}]` : '');
   const text = `Guten Tag\n\n${betreff}\n\nName:\n${firma ? 'Firma:\n' : ''}Telefon:\n\nFreundliche Grüsse`;
   return { an: CONFIG.kontaktEmail, betreff: b, text, href: `mailto:${CONFIG.kontaktEmail}?subject=${enc(b)}&body=${enc(text)}` };
 }
@@ -547,7 +549,7 @@ function anfrage(betreff, firma, label, klasse = 'btn') {
   };
   const hilfe = el('div', { class: 'hilfe', hidden: '' }, 'Kein E-Mail-Programm geöffnet? ', kopie, ` und an ${m.an} senden.`);
   a.addEventListener('click', e => {
-    if (!TESTLAUF) { hilfe.hidden = false; return; }
+    if (!TESTLAUF || !$('#vorschau').showModal) { hilfe.hidden = false; return; }
     e.preventDefault();                                   // Testlauf: Anfrage zuerst als Vorschau zeigen
     $('#vorschauMail').replaceChildren(mailTabelle(m));
     $('#vorschauOeffnen').href = m.href;
@@ -611,13 +613,13 @@ function zeigeSeite() {
     const ul = el('ul', { class: 'fuell' }); (g.punkte || []).forEach(p => ul.append(el('li', {}, p)));
     return el('div', { class: 'karte' },
       el('div', { class: 'zeile' }, el('h3', {}, g.name), preisFeld(g.preis, g.preisZusatz)), ul,
-      ...knopf(g, `Anfrage Gönnerstufe: ${g.name}`, false, 'Gönner werden'));
+      ...knopf(g, `Anfrage Gönnerstufe: ${g.name}`, false, 'Anfrage senden'));
   }));
   const direkt = [];
   if (mailOk()) direkt.push(el('div', { class: 'direkt' }, 'E-Mail: ', el('a', { href: 'mailto:' + CONFIG.kontaktEmail }, CONFIG.kontaktEmail)));
   if (CONFIG.kontaktTelefon) direkt.push(el('div', { class: 'direkt' }, 'Telefon: ', el('a', { href: 'tel:' + CONFIG.kontaktTelefon.replace(/[^\d+]/g, '') }, CONFIG.kontaktTelefon)));
-  $('#kontakt').replaceChildren(el('b', {}, 'Noch unsicher, was passt?'),
-    ...anfrage('Allgemeine Anfrage Unterstützung HCD Ladies', true, 'Unverbindlich anfragen', 'btn zwei'), ...direkt);
+  $('#kontakt').replaceChildren(el('b', {}, 'Allgemeine Anfrage'),
+    ...anfrage('Allgemeine Anfrage Unterstützung HCD Ladies', true, 'Anfrage senden', 'btn zwei'), ...direkt);
   const links = sichtbar(CONFIG.links).filter(l => l.url);
   $('#mehrKarte').hidden = !links.length;
   $('#mehrTitel').textContent = CONFIG.linksTitel || 'Mehr von den HCD Ladies';
@@ -632,9 +634,9 @@ function adresse(roh) {
   roh = (roh || '').trim();
   if (!roh) return { fehler: 'Adresse eintragen, damit die Codes auf die veröffentlichte Seite zeigen.' };
   if (!/^https?:\/\//i.test(roh)) roh = 'https://' + roh;
-  let u; try { u = new URL(roh); } catch (e) { return { fehler: 'Die Adresse ist unvollständig. Beispiel: https://www.hcd.ch/ladies-partner' }; }
+  let u; try { u = new URL(roh); } catch (e) { return { fehler: 'Die Adresse ist unvollständig. Beispiel: https://www.hcd.ch/de/ladies/partner-werden' }; }
   const lokal = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-  if (!lokal && !u.hostname.includes('.')) return { fehler: 'Die Adresse ist unvollständig. Beispiel: https://www.hcd.ch/ladies-partner' };
+  if (!lokal && !u.hostname.includes('.')) return { fehler: 'Die Adresse ist unvollständig. Beispiel: https://www.hcd.ch/de/ladies/partner-werden' };
   u.hash = ''; u.searchParams.delete('q'); u.searchParams.delete('test');
   return { url: u.toString(), warnung: lokal ? 'Lokale Adresse: Diese Codes funktionieren nur auf diesem Gerät.'
     : u.protocol === 'http:' ? 'Die Adresse beginnt mit http://. Üblich ist https://.' : '' };
@@ -676,13 +678,14 @@ function zeigeTest() {
   wahl.replaceChildren(...CONFIG.quellen.map(q => el('option', { value: q.id }, q.name)));
   if (CONFIG.quellen.some(q => q.id === vorher)) wahl.value = vorher;
   const q = CONFIG.quellen.find(x => x.id === wahl.value);
-  const a = adresse(gemerkteBasis());
+  const a = adresse(ONLINE ? location.origin + location.pathname : gemerkteBasis());
   const scanbar = q && a.url && !a.warnung.startsWith('Lokale');
   $('#testQR').hidden = !scanbar;
   if (scanbar) $('#testQR').innerHTML = qrCode(zielUrl(a.url, q.id)).createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   $('#testScanText').textContent = scanbar
     ? 'Mit der Handykamera scannen: Das Handy öffnet die Seite so, wie Besucher sie am Einsatzort sehen. Der Knopf öffnet dieselbe Ansicht auf diesem Gerät und zeigt die Anfrage als Vorschau.'
     : 'Der Knopf öffnet die Seite so, wie Besucher sie nach dem Scan sehen, und zeigt die Anfrage als Vorschau. Der Code zum Scannen erscheint, sobald die Seite online steht.';
+  if (geaendert) $('#testScanText').prepend('Ungespeicherte Einstellungen gelten erst, wenn die gespeicherte Datei online liegt. ');
   $('#testUrl').textContent = scanbar ? zielUrl(a.url, q.id) : '';
   $('#testOeffnen').hidden = !q;
   if (q) $('#testOeffnen').href = `?q=${enc(q.id)}&test=1`;
@@ -725,9 +728,9 @@ function logoFeld() {
   return el('div', { class: 'breit' }, el('label', {}, 'Logo (Bilddatei, am besten SVG oder PNG)', datei),
     ...(CONFIG.logo ? [el('div', { class: 'logoVorschau' }, el('img', { src: CONFIG.logo, alt: '' }), weg)] : []));
 }
-function schalter(label, obj, key) {
+function schalter(label, obj, key, standard = true) {
   const c = el('input', { type: 'checkbox' });
-  c.checked = obj[key] !== false;
+  c.checked = standard ? obj[key] !== false : obj[key] === true;
   c.onchange = () => { obj[key] = c.checked; merke(); zeigeEinstellungen(); };
   return el('label', { class: 'schalter breit' }, c, label);
 }
@@ -746,7 +749,7 @@ function listenGruppe(titel, liste, felderVon, neu, plusText) {
     el('div', { class: 'werkzeug' },
       knopf('↑ Nach oben', () => tausche(i, i - 1), i === 0),
       knopf('↓ Nach unten', () => tausche(i, i + 1), i === liste.length - 1),
-      knopf('Entfernen', () => liste.splice(i, 1), false, 'weg')))), plus);
+      knopf('Entfernen', () => { if (confirm('Eintrag entfernen?')) liste.splice(i, 1); }, false, 'weg')))), plus);
 }
 
 function zeigeEinstellungen() {
@@ -775,6 +778,7 @@ function zeigeEinstellungen() {
       feld('Titel', CONFIG, 'titel'),
       feld('Untertitel', CONFIG, 'untertitel'),
       feld('Hinweisbalken oben auf der Seite (optional)', CONFIG, 'hinweis', { breit: true }),
+      schalter('Seite von Suchmaschinen ausschliessen', CONFIG, 'noindex', false),
       feld('Link Impressum', CONFIG, 'impressumUrl', { typ: 'url' }),
       feld('Link Datenschutz', CONFIG, 'datenschutzUrl', { typ: 'url' })))),
     listenGruppe('Angebote für Unternehmen', CONFIG.pakete, p => [
@@ -824,16 +828,21 @@ function ladeOriginal() {
 }
 async function dateiText() {
   const json = JSON.stringify(CONFIG, null, 2).replace(/</g, '\\u003c');
-  return (await ladeOriginal()).replace(CONFIG_BLOCK, (m, auf, zu) => `${auf}\n${json}\n${zu}`);
+  const t = await ladeOriginal(), i = t.indexOf('<link rel="icon"');       // Kopf der Datei bis zum Icon
+  const kopf = t.slice(0, i).replace(/<meta name="robots"[^>]*>\n?/, '')
+    + (CONFIG.noindex ? '<meta name="robots" content="noindex, nofollow">\n' : '');
+  return kopf + t.slice(i).replace(CONFIG_BLOCK, (m, auf, zu) => `${auf}\n${json}\n${zu}`);
 }
 $('#speicherKnopf').onclick = async () => {
-  const a = el('a', { href: URL.createObjectURL(new Blob([await dateiText()], { type: 'text/html' })), download: 'index.html' });
+  const url = URL.createObjectURL(new Blob([await dateiText()], { type: 'text/html' }));
+  const a = el('a', { href: url, download: 'index.html' });
   document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
   geaendert = false;
   $('#speicherStatus').textContent = (mailOk() ? '' : 'Achtung: keine gültige E-Mail für Anfragen hinterlegt. ')
-    + 'Gespeichert als index.html im Download-Ordner. Diese Datei ersetzt die bisherige am Speicherort der Seite; der Dateiname bleibt index.html.';
+    + 'Gespeichert als index.html im Download-Ordner. Online gilt die Änderung erst, wenn diese Datei auf dem Webserver die bisherige ersetzt.';
 };
-addEventListener('beforeunload', e => { if (geaendert) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (geaendert) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- Ansichten ---------- */
 
