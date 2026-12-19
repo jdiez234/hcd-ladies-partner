@@ -209,58 +209,7 @@
       "url": "https://www.instagram.com/hcd_official/"
     }
   ],
-  "quellen": [
-    {
-      "id": "gewerbe",
-      "name": "Brief / Besuch Gewerbe",
-      "start": "firmen"
-    },
-    {
-      "id": "tafel",
-      "name": "Sponsorentafel Stadion",
-      "start": "firmen"
-    },
-    {
-      "id": "wuerfel",
-      "name": "Videowürfel",
-      "start": "firmen"
-    },
-    {
-      "id": "zeitung",
-      "name": "Inserat Davoser Zeitung",
-      "start": "firmen"
-    },
-    {
-      "id": "stempel",
-      "name": "Stempelkarte",
-      "start": "privat"
-    },
-    {
-      "id": "stand",
-      "name": "Essstand / Puck Toss",
-      "start": "privat"
-    },
-    {
-      "id": "friend",
-      "name": "Mailing Bring a Friend",
-      "start": "privat"
-    },
-    {
-      "id": "girls",
-      "name": "Girls-Training",
-      "start": "privat"
-    },
-    {
-      "id": "flyer",
-      "name": "Flyer",
-      "start": "privat"
-    },
-    {
-      "id": "insta",
-      "name": "Instagram",
-      "start": "privat"
-    }
-  ],
+  "quellen": [],
   "hinweis": "Testversion des HSG-Projektteams · kein offizieller Auftritt des HC Davos",
   "noindex": true
 }
@@ -430,7 +379,7 @@ textarea{min-height:92px;resize:vertical}
 <header><div class="in">
   <div class="eyebrow">Für das Team</div>
   <h1>QR-Codes</h1>
-  <p>Ein Code pro Einsatzort. Der Einsatzort steht im Betreff jeder Anfrage.</p>
+  <p id="qrText"></p>
   <div class="teamnav"><a href="#">Seite ansehen</a><a href="#qr" class="aktiv">QR-Codes</a><a href="#test">Testlauf</a><a href="#einstellungen">Einstellungen</a></div>
 </div></header>
 <div class="wrap">
@@ -454,7 +403,7 @@ textarea{min-height:92px;resize:vertical}
   <div class="teamnav"><a href="#">Seite ansehen</a><a href="#qr">QR-Codes</a><a href="#test" class="aktiv">Testlauf</a><a href="#einstellungen">Einstellungen</a></div>
 </div></header>
 <div class="wrap">
-  <div class="schritt">
+  <div class="schritt" id="testSchritt1">
     <h2><span>1</span>Einsatzort wählen</h2>
     <label>Ort, an dem der QR-Code eingesetzt wird
       <select id="testOrt"></select>
@@ -600,7 +549,7 @@ function zeigeSeite() {
   $('#hinweisBalken').textContent = CONFIG.hinweis || '';
   $('#testBalken').hidden = !TESTLAUF;
   if (TESTLAUF) $('#testBalken').replaceChildren(
-    q ? `Testlauf: Ansicht nach dem Scan des Codes «${q.name}». ` : 'Testlauf: Ansicht ohne QR-Code. ',
+    q ? `Testlauf: Ansicht nach dem Scan des Codes «${q.name}». ` : CONFIG.quellen.length ? 'Testlauf: Ansicht ohne QR-Code. ' : 'Testlauf: Ansicht nach dem Scan des QR-Codes. ',
     el('a', { href: location.pathname + '#test' }, 'Zurück zum Testlauf'));
   $('#einrichten').hidden = mailOk();
   $('#recht').replaceChildren(...[['Impressum', CONFIG.impressumUrl], ['Datenschutz', CONFIG.datenschutzUrl]]
@@ -641,7 +590,9 @@ function adresse(roh) {
   return { url: u.toString(), warnung: lokal ? 'Lokale Adresse: Diese Codes funktionieren nur auf diesem Gerät.'
     : u.protocol === 'http:' ? 'Die Adresse beginnt mit http://. Üblich ist https://.' : '' };
 }
-const zielUrl = (basisUrl, id) => { const u = new URL(basisUrl); u.searchParams.set('q', id); return u.toString(); };
+// Ohne Einsatzorte führt ein einziger Code auf die Seite; mit Einsatzorten trägt jeder Code seine Kennung.
+const zielUrl = (basisUrl, id) => { const u = new URL(basisUrl); if (id) u.searchParams.set('q', id); return u.toString(); };
+const codes = () => CONFIG.quellen.length ? CONFIG.quellen : [{ id: '', name: CONFIG.titel }];
 function gemerkteBasis() {
   let b = ''; try { b = localStorage.getItem('hubBasis') || ''; } catch (e) {}
   return b || (ONLINE ? location.origin + location.pathname : '');
@@ -658,14 +609,16 @@ function qrPng(qr) {
 function zeichneQR() {
   const a = adresse($('#basis').value);
   try { localStorage.setItem('hubBasis', a.url || ''); } catch (e) {}
+  $('#qrText').textContent = CONFIG.quellen.length
+    ? 'Ein Code pro Einsatzort. Der Einsatzort steht im Betreff jeder Anfrage.' : 'Der Code führt auf die Seite.';
   $('#qrHinweis').textContent = a.fehler || a.warnung || '';
   if (a.fehler) { $('#bogen').replaceChildren(); return; }
-  $('#bogen').replaceChildren(...CONFIG.quellen.map(q => {
+  $('#bogen').replaceChildren(...codes().map(q => {
     const url = zielUrl(a.url, q.id), qr = qrCode(url);
     const k = el('div', { class: 'qrk' });
     k.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
     k.append(el('b', {}, q.name), el('small', {}, url),
-      el('a', { href: qrPng(qr), download: `QR_${q.id}.png` }, 'Als Bild speichern'));
+      el('a', { href: qrPng(qr), download: `QR_${q.id || 'Seite'}.png` }, 'Als Bild speichern'));
     return k;
   }));
 }
@@ -677,23 +630,26 @@ function zeigeTest() {
   const wahl = $('#testOrt'), vorher = wahl.value;
   wahl.replaceChildren(...CONFIG.quellen.map(q => el('option', { value: q.id }, q.name)));
   if (CONFIG.quellen.some(q => q.id === vorher)) wahl.value = vorher;
-  const q = CONFIG.quellen.find(x => x.id === wahl.value);
+  const q = CONFIG.quellen.find(x => x.id === wahl.value), ohneOrte = !CONFIG.quellen.length;
+  $('#testSchritt1').hidden = ohneOrte;
+  document.querySelectorAll('#test .schritt:not([hidden]) h2 span').forEach((s, i) => s.textContent = i + 1);
   const a = adresse(ONLINE ? location.origin + location.pathname : gemerkteBasis());
-  const scanbar = q && a.url && !a.warnung.startsWith('Lokale');
+  const scanbar = (q || ohneOrte) && a.url && !a.warnung.startsWith('Lokale');
+  const kennung = q ? q.id : '';
   $('#testQR').hidden = !scanbar;
-  if (scanbar) $('#testQR').innerHTML = qrCode(zielUrl(a.url, q.id)).createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  if (scanbar) $('#testQR').innerHTML = qrCode(zielUrl(a.url, kennung)).createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   $('#testScanText').textContent = scanbar
-    ? 'Mit der Handykamera scannen: Das Handy öffnet die Seite so, wie Besucher sie am Einsatzort sehen. Der Knopf öffnet dieselbe Ansicht auf diesem Gerät und zeigt die Anfrage als Vorschau.'
+    ? 'Mit der Handykamera scannen: Das Handy öffnet die Seite so, wie Besucher sie nach dem Scan sehen. Der Knopf öffnet dieselbe Ansicht auf diesem Gerät und zeigt die Anfrage als Vorschau.'
     : 'Der Knopf öffnet die Seite so, wie Besucher sie nach dem Scan sehen, und zeigt die Anfrage als Vorschau. Der Code zum Scannen erscheint, sobald die Seite online steht.';
   if (geaendert) $('#testScanText').prepend('Ungespeicherte Einstellungen gelten erst, wenn die gespeicherte Datei online liegt. ');
-  $('#testUrl').textContent = scanbar ? zielUrl(a.url, q.id) : '';
-  $('#testOeffnen').hidden = !q;
-  if (q) $('#testOeffnen').href = `?q=${enc(q.id)}&test=1`;
+  $('#testUrl').textContent = scanbar ? zielUrl(a.url, kennung) : '';
+  $('#testOeffnen').hidden = !q && !ohneOrte;
+  $('#testOeffnen').href = q ? `?q=${enc(q.id)}&test=1` : '?test=1';
   const privat = q && q.start === 'privat';
   const erster = sichtbar(privat ? CONFIG.goenner : CONFIG.pakete).find(x => !x.link);
   const betreff = erster ? `Anfrage ${privat ? 'Gönnerstufe' : 'Firmenpaket'}: ${erster.name}` : 'Allgemeine Anfrage Unterstützung HCD Ladies';
   $('#testMailText').replaceChildren(...(mailOk()
-    ? ['Beispiel einer Anfrage von diesem Einsatzort. Der Einsatzort steht in eckigen Klammern im Betreff; im Postfach lässt sich danach suchen oder filtern.']
+    ? [ohneOrte ? 'Beispiel einer Anfrage, wie sie im Postfach eingeht.' : 'Beispiel einer Anfrage von diesem Einsatzort. Der Einsatzort steht in eckigen Klammern im Betreff; im Postfach lässt sich danach suchen oder filtern.']
     : ['Es ist noch keine Empfänger-E-Mail festgelegt. ', el('a', { href: '#einstellungen', class: 'link' }, 'E-Mail in den Einstellungen festlegen')]));
   $('#testMail').replaceChildren(mailTabelle(mail(betreff, !privat, q)));
 }
@@ -804,7 +760,7 @@ function zeigeEinstellungen() {
       feld('Bezeichnung', l, 'name'),
       feld('Adresse', l, 'url', { typ: 'url', platz: 'https://…' })
     ], () => ({ name: '', url: '' }), 'Link hinzufügen'),
-    listenGruppe('QR-Einsatzorte', CONFIG.quellen, q => [
+    listenGruppe('QR-Einsatzorte (optional)', CONFIG.quellen, q => [
       feld('Bezeichnung (erscheint im Betreff der Anfrage)', q, 'name'),
       auswahl('Öffnet zuerst', q, 'start', [['firmen', 'Für Unternehmen'], ['privat', 'Für Privatpersonen']]),
       el('div', { class: 'kennung breit' }, `Kennung im QR-Code: ${q.id}`)
