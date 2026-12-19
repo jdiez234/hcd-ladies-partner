@@ -304,6 +304,10 @@ dialog h2{margin:0 0 12px;font-size:18px}
 .qrgross svg{display:block;width:100%;max-width:240px;height:auto;margin:0 auto}
 .scan small{display:block;font-size:12px;color:var(--grau);word-break:break-all;margin-top:8px}
 .scan .btn{margin-top:0}
+.qrgross[hidden]+div{grid-column:1/-1}
+.schritt .felder{margin-bottom:10px}
+.handy{width:100%;max-width:390px;height:560px;margin:0 auto;border:1px solid var(--linie);border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 0 0 6px #e8ebf2}
+.handy iframe{display:block;width:100%;height:100%;border:0}
 
 /* Team: Einstellungen */
 label{font-size:13px;font-weight:700;color:var(--grau);display:block}
@@ -364,7 +368,7 @@ textarea{min-height:92px;resize:vertical}
   </section>
   <div class="kontakt" id="kontakt"></div>
   <div class="kontakt" id="mehrKarte" hidden><b id="mehrTitel"></b><div class="mehr" id="mehr"></div></div>
-  <footer><span id="recht"></span><a href="#qr">Team</a></footer>
+  <footer><span id="recht"></span><a href="#qr" id="teamLink">Team</a></footer>
 </div>
 <dialog id="vorschau">
   <h2>So kommt die Anfrage im Postfach an</h2>
@@ -403,25 +407,37 @@ textarea{min-height:92px;resize:vertical}
   <div class="teamnav"><a href="#">Seite ansehen</a><a href="#qr">QR-Codes</a><a href="#test" class="aktiv">Testlauf</a><a href="#einstellungen">Einstellungen</a></div>
 </div></header>
 <div class="wrap">
+  <div class="schritt">
+    <h2><span>1</span>Einstellungen (Ausschnitt)</h2>
+    <p>Änderungen wirken sofort in der Ansicht unten. Online gelten sie, sobald die in den Einstellungen gespeicherte Datei die bisherige ersetzt.</p>
+    <div class="felder" id="testEinst"></div>
+    <a class="link" href="#einstellungen">Alle Einstellungen öffnen</a>
+  </div>
   <div class="schritt" id="testSchritt1">
-    <h2><span>1</span>Einsatzort wählen</h2>
+    <h2><span>2</span>Einsatzort wählen</h2>
     <label>Ort, an dem der QR-Code eingesetzt wird
       <select id="testOrt"></select>
     </label>
   </div>
   <div class="schritt">
-    <h2><span>2</span>Code scannen oder direkt öffnen</h2>
+    <h2><span>3</span>Code scannen</h2>
     <div class="scan">
       <div class="qrgross" id="testQR"></div>
       <div>
         <p id="testScanText"></p>
-        <a class="btn" id="testOeffnen">Öffnen wie nach dem Scan</a>
         <small id="testUrl"></small>
       </div>
     </div>
   </div>
   <div class="schritt">
-    <h2><span>3</span>Anfrage im Postfach</h2>
+    <h2><span>4</span>Seite nach dem Scan</h2>
+    <p>Diese Ansicht öffnet sich nach dem Scan, hier mit dem Stand der Einstellungen auf diesem Gerät. «Anfrage senden» zeigt die Anfrage als Vorschau.</p>
+    <div class="handy"><iframe id="testFrame" title="Seite nach dem Scan"></iframe></div>
+    <p id="testFrameAus" hidden>Die eingebettete Ansicht lässt sich hier nicht laden.</p>
+    <p style="margin:10px 0 0"><a class="link" id="testOeffnen" target="_blank" rel="noopener">In eigenem Fenster öffnen</a></p>
+  </div>
+  <div class="schritt">
+    <h2><span>5</span>Anfrage im Postfach</h2>
     <p id="testMailText"></p>
     <div id="testMail"></div>
   </div>
@@ -459,6 +475,8 @@ const CONFIG_BLOCK = /(<script id="config" type="application\/json">)[\s\S]*?(<\
 const CONFIG = JSON.parse($('#config').textContent);
 const params = new URLSearchParams(location.search);
 const TESTLAUF = params.get('test') === '1';
+const EINGEBETTET = TESTLAUF && params.get('einbett') === '1' && parent !== window;   // Ansicht im Testlauf
+const POST_ZIEL = location.origin === 'null' ? '*' : location.origin;
 ['pakete', 'goenner', 'links', 'quellen'].forEach(k => CONFIG[k] = CONFIG[k] || []);
 const ONLINE = location.protocol.startsWith('http');
 const enc = encodeURIComponent;
@@ -547,7 +565,8 @@ function zeigeSeite() {
   $('#untertitel').textContent = CONFIG.untertitel;
   $('#hinweisBalken').hidden = !CONFIG.hinweis;
   $('#hinweisBalken').textContent = CONFIG.hinweis || '';
-  $('#testBalken').hidden = !TESTLAUF;
+  $('#testBalken').hidden = !TESTLAUF || EINGEBETTET;
+  $('#teamLink').hidden = EINGEBETTET;
   if (TESTLAUF) $('#testBalken').replaceChildren(
     q ? `Testlauf: Ansicht nach dem Scan des Codes «${q.name}». ` : CONFIG.quellen.length ? 'Testlauf: Ansicht ohne QR-Code. ' : 'Testlauf: Ansicht nach dem Scan des QR-Codes. ',
     el('a', { href: location.pathname + '#test' }, 'Zurück zum Testlauf'));
@@ -626,31 +645,68 @@ $('#basis').addEventListener('input', zeichneQR);
 
 /* ---------- Team: Testlauf ---------- */
 
+// Die eingebettete Ansicht ist dieselbe Seite im Testmodus. Sie erhält den Stand der Einstellungen auf diesem Gerät.
+let frameBereit = false, frameUhr = null;
+function sendeVorschau(fokus) {
+  if (frameBereit) $('#testFrame').contentWindow.postMessage({ hubConfig: CONFIG, fokus: fokus || '' }, POST_ZIEL);
+}
+function ladeFrame(src) {
+  const f = $('#testFrame');
+  if (f.dataset.src === src) return;
+  frameBereit = false; f.dataset.src = src; f.src = src;
+  clearTimeout(frameUhr);
+  frameUhr = setTimeout(() => { if (!frameBereit) { $('.handy').hidden = true; $('#testFrameAus').hidden = false; } }, 6000);
+}
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (EINGEBETTET && e.source === parent && e.data.hubConfig) {            // in der eingebetteten Ansicht
+    Object.assign(CONFIG, e.data.hubConfig);
+    zeigeSeite();
+    const karte = e.data.fokus && [...document.querySelectorAll('#seite h3')].find(h => h.textContent === e.data.fokus);
+    if (karte) scrollTo({ top: karte.closest('.karte').offsetTop - 12 });
+  } else if (!EINGEBETTET && e.source === $('#testFrame').contentWindow && e.data.hubBereit) {   // im Testlauf
+    frameBereit = true; $('.handy').hidden = false; $('#testFrameAus').hidden = true;
+    sendeVorschau();
+  }
+});
+if (EINGEBETTET) addEventListener('load', () => parent.postMessage({ hubBereit: true }, POST_ZIEL));
+
+function testWahl() {
+  const q = CONFIG.quellen.find(x => x.id === $('#testOrt').value), privat = !!q && q.start === 'privat';
+  return { q, privat, erster: sichtbar(privat ? CONFIG.goenner : CONFIG.pakete).find(x => !x.link) };
+}
 function zeigeTest() {
   const wahl = $('#testOrt'), vorher = wahl.value;
   wahl.replaceChildren(...CONFIG.quellen.map(q => el('option', { value: q.id }, q.name)));
   if (CONFIG.quellen.some(q => q.id === vorher)) wahl.value = vorher;
-  const q = CONFIG.quellen.find(x => x.id === wahl.value), ohneOrte = !CONFIG.quellen.length;
-  $('#testSchritt1').hidden = ohneOrte;
+  $('#testSchritt1').hidden = !CONFIG.quellen.length;
   document.querySelectorAll('#test .schritt:not([hidden]) h2 span').forEach((s, i) => s.textContent = i + 1);
+  const { erster } = testWahl();
+  // Dieselben Felder wie in der Ansicht «Einstellungen»
+  $('#testEinst').replaceChildren(
+    feld('E-Mail, an die alle Anfragen gehen', CONFIG, 'kontaktEmail', { typ: 'email', platz: 'name@beispiel.ch', danach: () => testInhalt() }),
+    ...(erster ? [feld(`Preis «${erster.name}» (leer = Preis auf Anfrage)`, erster, 'preis', { danach: () => testInhalt(erster.name) })] : []));
+  testInhalt();
+}
+function testInhalt(fokus) {
+  const { q, privat, erster } = testWahl(), ohneOrte = !CONFIG.quellen.length, kennung = q ? q.id : '';
   const a = adresse(ONLINE ? location.origin + location.pathname : gemerkteBasis());
   const scanbar = (q || ohneOrte) && a.url && !a.warnung.startsWith('Lokale');
-  const kennung = q ? q.id : '';
   $('#testQR').hidden = !scanbar;
   if (scanbar) $('#testQR').innerHTML = qrCode(zielUrl(a.url, kennung)).createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   $('#testScanText').textContent = scanbar
-    ? 'Mit der Handykamera scannen: Das Handy öffnet die Seite so, wie Besucher sie nach dem Scan sehen. Der Knopf öffnet dieselbe Ansicht auf diesem Gerät und zeigt die Anfrage als Vorschau.'
-    : 'Der Knopf öffnet die Seite so, wie Besucher sie nach dem Scan sehen, und zeigt die Anfrage als Vorschau. Der Code zum Scannen erscheint, sobald die Seite online steht.';
-  if (geaendert) $('#testScanText').prepend('Ungespeicherte Einstellungen gelten erst, wenn die gespeicherte Datei online liegt. ');
+    ? 'Mit der Handykamera scannen: Das Handy öffnet die Seite mit dem online gespeicherten Stand.'
+    : 'Der Code zum Scannen erscheint, sobald die Seite online steht.';
+  if (geaendert) $('#testScanText').append(' Ungespeicherte Einstellungen erscheinen dort erst, wenn die gespeicherte Datei online liegt.');
   $('#testUrl').textContent = scanbar ? zielUrl(a.url, kennung) : '';
-  $('#testOeffnen').hidden = !q && !ohneOrte;
-  $('#testOeffnen').href = q ? `?q=${enc(q.id)}&test=1` : '?test=1';
-  const privat = q && q.start === 'privat';
-  const erster = sichtbar(privat ? CONFIG.goenner : CONFIG.pakete).find(x => !x.link);
+  const such = (q ? `?q=${enc(q.id)}&` : '?') + 'test=1';
+  $('#testOeffnen').href = such;
+  ladeFrame(such + '&einbett=1');
+  sendeVorschau(fokus);
   const betreff = erster ? `Anfrage ${privat ? 'Gönnerstufe' : 'Firmenpaket'}: ${erster.name}` : 'Allgemeine Anfrage Unterstützung HCD Ladies';
   $('#testMailText').replaceChildren(...(mailOk()
     ? [ohneOrte ? 'Beispiel einer Anfrage, wie sie im Postfach eingeht.' : 'Beispiel einer Anfrage von diesem Einsatzort. Der Einsatzort steht in eckigen Klammern im Betreff; im Postfach lässt sich danach suchen oder filtern.']
-    : ['Es ist noch keine Empfänger-E-Mail festgelegt. ', el('a', { href: '#einstellungen', class: 'link' }, 'E-Mail in den Einstellungen festlegen')]));
+    : ['Es ist noch keine gültige Empfänger-E-Mail festgelegt.']));
   $('#testMail').replaceChildren(mailTabelle(mail(betreff, !privat, q)));
 }
 $('#testOrt').addEventListener('change', zeigeTest);
@@ -804,7 +860,7 @@ addEventListener('beforeunload', e => { if (geaendert) { e.preventDefault(); e.r
 
 function ansicht() {
   const h = location.hash.slice(1);
-  const v = ['qr', 'test', 'einstellungen'].includes(h) ? h : 'seite';
+  const v = !EINGEBETTET && ['qr', 'test', 'einstellungen'].includes(h) ? h : 'seite';
   ['seite', 'qr', 'test', 'einstellungen'].forEach(id => $('#' + id).hidden = id !== v);
   if (v === 'seite') zeigeSeite();
   if (v === 'einstellungen') {
